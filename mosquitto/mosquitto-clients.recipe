@@ -25,24 +25,23 @@ torepo=y
 echo "libuuid1,libc-ares2,libcjson1,libwebsockets-$B_PF (=$(apt-cache show libwebsockets-$B_PF | grep "^Version: " | cut -d ' ' -f 2) )"
 
 [DEB TRIXIE]
-Package: mosquitto
+Package: mosquitto-clients
 Version: B_VERSION
-Section: mosquitto
+Section: mosquitto-clients
 Priority: optional
 Architecture: B_ARCH
 Maintainer: B_MAIL
-Description: Mosquitto custom B_ORG build
+Description: Mosquitto-clients custom B_ORG build
 Homepage: https://mosquitto.org/
-Depends: B_DEPENDS,libmicrohttpd12t64
+Depends: B_DEPENDS
 
 [DEB BOOKWORM]
-Package: mosquitto
+Package: mosquitto-clients
 Version: B_VERSION
-Section: mosquitto
+Section: mosquitto-clients
 Priority: optional
 Architecture: B_ARCH
 Maintainer: B_MAIL
-Description: Mosquitto custom B_ORG build
+Description: Mosquitto-clients custom B_ORG build
 Homepage: https://mosquitto.org/
-Depends: B_DEPENDS,libmicrohttpd12
-
+Depends: B_DEPENDS
