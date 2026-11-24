@@ -5,14 +5,10 @@ arch=amd64
 B_GITVER -D -r "/^v/!d" https://github.com/bastienwirtz/homer
 
 [REQUIRED]
-nodejs-lts-B_PF
-#yarn-B_PF
+nodejs-lts-B_PF pnpm-B_PF
 
 [BUILD]
 B_GET git https://github.com/bastienwirtz/homer homer
-mkdir corepack
-corepack enable --install-directory corepack
-export PATH=$(pwd)/corepack:$PATH
 cd homer
 git checkout v$B_VERSION
 pnpm install
@@ -39,4 +35,3 @@ Architecture: B_ARCH
 Maintainer: B_MAIL
 Description: Homer custom B_ORG build
 Homepage: https://github.com/bastienwirtz/homer
-
