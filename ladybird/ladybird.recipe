@@ -1,0 +1,81 @@
+[INFO]
+arch=amd64
+
+# Ladybird is a browser with its own engine, in alpha since 2026-11-23.
+#
+# Upstream only publishes Linux packages for Ubuntu (apt.ladybird.org, suites
+# noble and resolute); there is no Debian suite and no plain Linux tarball. The
+# noble (24.04) build is the one that runs on trixie: it carries its own Qt 6.11,
+# ICU, FFmpeg and dbus in /opt/ladybird, links them through an $ORIGIN runpath,
+# and needs nothing newer than glibc 2.39 (trixie has 2.41).
+#
+# Building from source is not practical here: it requires Qt >= 6.10 (trixie has
+# 6.8) and therefore builds Qt 6.11 from scratch through vcpkg, the compiler is
+# clang 22 / gcc 16 in CI (trixie has clang 19 / gcc 14), the distribution
+# preset uses LTO with static libraries, and the alpha is a rolling channel -
+# several hours of build per release on this 8-core machine.
+#
+# So this recipe repackages upstream's own Debian build. Upstream already uses
+# the layout we want (/opt/ladybird, /usr/bin/ladybird symlink, desktop file,
+# icons, D-Bus service) and writes a "DEB" marker in
+# /opt/ladybird/share/Lagom/package-format so the browser knows a package
+# manager owns it and does not try to update itself. The recipe fails the build
+# if that layout or marker ever changes, rather than shipping something that
+# silently self-updates.
+
+[VERSION]
+# The apt index is the authoritative list of what is actually downloadable.
+# Versions look like "2026.47.7-1~ubuntu24.04"; the Debian revision is dropped
+# so B_VERSION is the upstream release (2026.47.7), matching their release feed.
+wget -q -O - https://apt.ladybird.org/dists/noble/main/binary-amd64/Packages \
+  | grep '^Version:' \
+  | sed -e 's/^Version: //' -e 's/-[^-]*$//' \
+  | sort -V | tail -1
+
+[BUILD]
+# Take the Filename and SHA256 of this release from upstream's index instead of
+# guessing the URL: the revision in the file name (-1~ubuntu24.04) changes
+# between releases. B_SHA256 makes B_GET verify what it downloaded.
+wget -q -O Packages https://apt.ladybird.org/dists/noble/main/binary-amd64/Packages
+stanza=$(awk -v RS='' -v re="(^|\\n)Version: ${B_VERSION}-" '$0 ~ re { print; exit }' Packages)
+packagefile=$(printf '%s\n' "$stanza" | sed -n 's/^Filename: //p')
+packagesha=$(printf '%s\n' "$stanza" | sed -n 's/^SHA256: //p')
+if [[ -z "$packagefile" || -z "$packagesha" ]]; then
+  printf 'No noble amd64 package for %s in the Ladybird apt index.\n' "$B_VERSION" >&2
+  exit 1
+fi
+
+B_SHA256="$packagesha" B_GET http "https://apt.ladybird.org/${packagefile}" "ladybird_${B_VERSION}_amd64.deb"
+
+# The payload is already in our layout; keep it exactly as upstream ships it.
+dpkg-deb --extract "ladybird_${B_VERSION}_amd64.deb" "$B_INSTALLDIR"
+
+# Guards: the three things this recipe depends on. If upstream moves or renames
+# them, fail here instead of shipping a package that no longer behaves.
+test -x "$B_INSTALLDIR/opt/ladybird/bin/Ladybird"
+test -L "$B_INSTALLDIR/usr/bin/ladybird"
+test "$(cat "$B_INSTALLDIR/opt/ladybird/share/Lagom/package-format")" = "DEB"
+
+rm -f "ladybird_${B_VERSION}_amd64.deb" Packages
+
+[PKG]
+type=deb
+torepo=y
+
+[DEB]
+Package: ladybird
+Version: B_VERSION
+Section: web
+Priority: optional
+Architecture: B_ARCH
+Maintainer: B_MAIL
+Homepage: https://ladybird.org
+Description: Ladybird web browser (alpha) - custom B_ORG build
+ Ladybird is a new browser engine and browser written from scratch, not a fork
+ of Blink, WebKit or Gecko. This is the alpha channel: sites break and it can
+ crash, and it is not intended for daily use yet.
+ .
+ Repackaged from the official Ubuntu 24.04 build published by the Ladybird
+ Browser Initiative. The browser bundles its own Qt, ICU and FFmpeg.
+Depends: fonts-liberation2, libatomic1, libc6 (>= 2.39), libdrm2, libegl1, libgcc-s1, libglib2.0-0t64 (>= 2.79.0), libglx0, libopengl0, libpulse0, libstdc++6 (>= 13.1), libvulkan1, libwayland-client0, libwayland-cursor0, libwayland-egl1, libx11-6, libx11-xcb1, libxcb-cursor0, libxcb-icccm4, libxcb-image0, libxcb-keysyms1, libxcb-randr0, libxcb-render-util0, libxcb-render0, libxcb-shape0, libxcb-shm0, libxcb-sync1, libxcb-util1, libxcb-xfixes0, libxcb-xinput0, libxcb-xkb1, libxcb1, libxkbcommon-x11-0, libxkbcommon0
+Recommends: libavcodec61
