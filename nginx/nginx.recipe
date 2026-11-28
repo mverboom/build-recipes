@@ -5,10 +5,7 @@ arch=amd64
 wget -O - -q https://nginx.org/en/download.html | awk '/<a href="\/download/ { split($0, a, "href=\"/download/"); print substr(a[2],7,index(a[2],".tar.gz")-7); }'
 
 [REQUIRED]
-gcc zlib1g-dev libpcre2-dev libpam0g-dev make libressl-B_PF libmaxminddb-dev libxslt1-dev
-
-[REQUIRED DEBIAN BOOKWORM]
-gcc zlib1g-dev libpcre3-dev libpam0g-dev make libressl-B_PF libmaxminddb-dev libxslt1-dev
+gcc zlib1g-dev libpcre2-dev libpam0g-dev make libssl-dev libmaxminddb-dev libxslt1-dev
 
 [BUILD]
 B_GET http https://nginx.org/download/nginx-$B_VERSION.tar.gz nginx.tar.gz
@@ -19,12 +16,6 @@ B_GET http https://github.com/stogh/ngx_http_auth_pam_module/archive/master.tar.
 mkdir auth_pam
 tar xzf master.tar.gz -C auth_pam --strip-components 1
 rm -f master.tar.gz
-
-pushd .
-mkdir -p "libressl/.openssl/lib"
-cd "libressl/.openssl"
-( cd /opt/libressl ; tar cfB - include lib ) | tar xfB -
-popd
 
 B_GET git https://github.com/sergey-dryabzhinsky/nginx-rtmp-module.git rtmp
 
@@ -47,9 +38,7 @@ patch -p0 < <(wget -q -O - https://raw.githubusercontent.com/Jas0n99/ngx_force_g
 # EMPTY (test mode opens CREATE_OR_OPEN and never writes a pid). That is what broke
 # `systemctl reload nginx`/logrotate on a production host. Keeping the
 # two paths distinct means ad-hoc instances can never touch production again.
-./configure --with-openssl=../libressl \
-            --with-ld-opt="-L ../libressl/.openssl/lib/" \
-            --with-cc-opt="-I ../libressl/.openssl/include/ -O2 -fPIE -fstack-protector -D_FORTIFY_SOURCE=2 -DTLS1_3_VERSION=0x0304" \
+./configure --with-cc-opt="-O2 -fPIE -fstack-protector -D_FORTIFY_SOURCE=2" \
             --prefix=/opt/nginx \
             --http-log-path=/var/log/nginx/access.log \
             --conf-path=/etc/nginx/nginx.conf \
@@ -77,8 +66,6 @@ patch -p0 < <(wget -q -O - https://raw.githubusercontent.com/Jas0n99/ngx_force_g
             --with-http_v3_module \
             --with-http_auth_request_module
             #--add-module=../dav-ext \
-# Prevent nginx from trying to compile openssl because of older ssl.h
-touch ../libressl/.openssl/include/openssl/ssl.h
 make -j $(nproc)
 make install DESTDIR=$B_INSTALLDIR
 B_LINKFILE /opt/nginx/sbin/nginx /usr/sbin
@@ -95,4 +82,4 @@ Priority: optional
 Architecture: B_ARCH
 Maintainer: B_MAIL
 Description: Nginx custom B_ORG build
-Depends: libmaxminddb0,libpcre2-8-0,libxml2
+Depends: libmaxminddb0,libpcre2-8-0,libxml2,libssl3t64
