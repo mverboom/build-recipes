@@ -135,6 +135,21 @@ cd "$DEST/bin"
 shopt -s extglob
 sed -i "s|$DEST|/opt/powerdns-admin|g" !(__pycache__)
 
+cd "$DEST"
+# Smoke test: render the main pages against a scratch database (PowerDNS API
+# stubbed, no network) and syntax-check every inline <script>. A release can
+# build cleanly and still return 500 on every page or leave a page's inline
+# script with a syntax error that silently disables all of its buttons; neither
+# is visible from a successful build. See B_BUILD/smoke-test.py.
+command -v node > /dev/null || {
+    echo "ERROR: node is required for the smoke test (inline-script check)" >&2
+    exit 1
+}
+if ! "$DEST/bin/python" "$B_FILES/smoke-test.py" "$DEST"; then
+    echo "ERROR: smoke test failed, refusing to package this build" >&2
+    exit 1
+fi
+
 # su -s /bin/bash pdnsadmin
 # . /etc/default/powerdns-admin
 # export FLASK_CONF FLASK_APP
