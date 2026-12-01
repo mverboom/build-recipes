@@ -32,6 +32,11 @@ sed -i 's/ Modified By Alsyundawy//' powerdnsadmin/templates/base.html
 # $SCRIPT_ROOT here; the fork broke it in commit 6574bd8 (template refactor)
 # and it is still present in tags 0.4.2 through 0.4.5.
 sed -i 's/window\.SCRIPT_ROOT/$SCRIPT_ROOT/g' powerdnsadmin/templates/dashboard.html
+# 0.4.4/0.4.5 point the "New Zone" sidebar entry at domain.setting, an endpoint
+# that requires a domain_name argument, so rendering base.html raises
+# BuildError and every page returns 500 (the sidebar item is shown for
+# Administrators/Operators). 0.4.2/0.4.3 correctly used domain.add.
+sed -i "s/url_for('domain.setting')/url_for('domain.add')/" powerdnsadmin/templates/base.html
 # Remove unused dead variant templates containing alsyundawy branding
 rm -f powerdnsadmin/templates/[0-9]*.html
 # Remove custom alsyundawy logo files (original PDA has no logo.png)
@@ -51,7 +56,23 @@ yarn install --pure-lockfile
 
 # Python 3.13 doesn't have imghdr anymore
 sed -i 's/import imghdr/#import imghdr/' powerdnsadmin/routes/user.py
+# 0.4.5 bumps AdminLTE 3 -> 4, which dropped the fastclick package, but
+# assets.py still lists node_modules/fastclick/lib/fastclick.js. That makes the
+# js_main bundle unbuildable and every page 500s at request time (webassets
+# hashes the source list), so drop the reference when the file is absent.
+if [[ ! -f powerdnsadmin/static/node_modules/fastclick/lib/fastclick.js ]]; then
+    sed -i '\|node_modules/fastclick/lib/fastclick.js|d' powerdnsadmin/assets.py
+fi
 flask assets build
+# Never ship a package with a bundle that failed to build: the build does not
+# stop on a webassets error, and a missing generated/main.js only shows up as a
+# 500 on every page after installation.
+for bundle in main.js main.css login.js login.css validation.js; do
+    test -s powerdnsadmin/static/generated/$bundle || {
+        echo "ERROR: asset bundle generated/$bundle was not built" >&2
+        exit 1
+    }
+done
 rm -rf .git docs docker docker-test
 rm -f requirements*.txt requirements.txt.zip *.md LICENSE docker-compose-* VERSION docker-compose.yml
 
