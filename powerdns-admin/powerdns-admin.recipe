@@ -52,7 +52,24 @@ pip3 install -r requirements.txt
 cp configs/development.py configs/production.py
 export FLASK_CONF=../configs/production.py
 export FLASK_APP=powerdnsadmin/__init__.py
-yarn install --pure-lockfile
+# 0.4.4/0.4.5 bump the admin-lte npm package to 4.x while everything else stays
+# on AdminLTE 3 / Bootstrap 4: the templates still use wrapper/main-sidebar/
+# content-wrapper, data-toggle, form-group (147x) and float-right, assets.py
+# still pulls datatables.net-bs4, and js_main still loads bootstrap 4. AdminLTE
+# 4 renamed all of that (app-wrapper/app-sidebar, BS5 utilities) and ships a
+# Bootstrap 5 build, so none of the page chrome or utilities match and the whole
+# UI renders garbled. Pin the 3.2.x series the templates are written for.
+if grep -q '"admin-lte": "\^4\.' package.json; then
+    sed -i -E 's|("admin-lte": )"\^4\.[0-9.]+"|\1"^3.2.0"|' package.json
+    grep -q '"admin-lte": "\^3\.2\.0"' package.json || {
+        echo "ERROR: could not pin admin-lte to 3.2.0" >&2
+        exit 1
+    }
+    # the 4.x range is pinned in yarn.lock, so let yarn re-resolve 3.x
+    yarn install
+else
+    yarn install --pure-lockfile
+fi
 
 # Python 3.13 doesn't have imghdr anymore
 sed -i 's/import imghdr/#import imghdr/' powerdnsadmin/routes/user.py
@@ -70,6 +87,14 @@ flask assets build
 for bundle in main.js main.css login.js login.css validation.js; do
     test -s powerdnsadmin/static/generated/$bundle || {
         echo "ERROR: asset bundle generated/$bundle was not built" >&2
+        exit 1
+    }
+done
+# ... and never ship a bundle whose CSS does not match the templates: AdminLTE 3
+# layout/utility classes must be present (AdminLTE 4 dropped them all).
+for sel in '.main-sidebar' '.content-wrapper' '.form-group' '.float-right'; do
+    grep -q -- "$sel" powerdnsadmin/static/generated/main.css || {
+        echo "ERROR: main.css is missing $sel (wrong admin-lte/bootstrap version)" >&2
         exit 1
     }
 done
