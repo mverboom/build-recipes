@@ -37,6 +37,18 @@ sed -i 's/window\.SCRIPT_ROOT/$SCRIPT_ROOT/g' powerdnsadmin/templates/dashboard.
 # BuildError and every page returns 500 (the sidebar item is shown for
 # Administrators/Operators). 0.4.2/0.4.3 correctly used domain.add.
 sed -i "s/url_for('domain.setting')/url_for('domain.add')/" powerdnsadmin/templates/base.html
+# The same refactor changed "link.addEventListener('click', function(event) {"
+# into "link.onclick = function(event) {" in domain.html but left the closing
+# "});", which is a syntax error. A syntax error anywhere in that inline script
+# unregisters every handler on the zone page, so "Add Record", "Save Changes",
+# edit and delete all do nothing at all.
+if grep -q "link.onclick = function(event) {" powerdnsadmin/templates/domain.html; then
+    sed -i "s|link.onclick = function(event) {|link.addEventListener('click', function(event) {|" powerdnsadmin/templates/domain.html
+fi
+if grep -q "link.onclick = function(event) {" powerdnsadmin/templates/domain.html; then
+    echo "ERROR: domain.html link.onclick syntax error not fixed" >&2
+    exit 1
+fi
 # Remove unused dead variant templates containing alsyundawy branding
 rm -f powerdnsadmin/templates/[0-9]*.html
 # Remove custom alsyundawy logo files (original PDA has no logo.png)
@@ -77,6 +89,10 @@ sed -i 's/import imghdr/#import imghdr/' powerdnsadmin/routes/user.py
 # assets.py still lists node_modules/fastclick/lib/fastclick.js. That makes the
 # js_main bundle unbuildable and every page 500s at request time (webassets
 # hashes the source list), so drop the reference when the file is absent.
+# custom.js writes Save/Cancel and Edit/Delete into cells 6 and 7 of the records
+# table, which only has 7 columns (Actions is the last), so the second button of
+# each pair is lost: a new row has no Cancel and a saved row has no Delete.
+python3 "$B_FILES/fix-record-table-columns.py" powerdnsadmin/static/custom/js/custom.js
 if [[ ! -f powerdnsadmin/static/node_modules/fastclick/lib/fastclick.js ]]; then
     sed -i '\|node_modules/fastclick/lib/fastclick.js|d' powerdnsadmin/assets.py
 fi
@@ -90,6 +106,11 @@ for bundle in main.js main.css login.js login.css validation.js; do
         exit 1
     }
 done
+# ... and the record-table fix must have made it into the bundled custom.js
+if grep -qF 'jqTds[7]' powerdnsadmin/static/generated/main.js; then
+    echo "ERROR: generated/main.js still writes to the non-existent cell 7" >&2
+    exit 1
+fi
 # ... and never ship a bundle whose CSS does not match the templates: AdminLTE 3
 # layout/utility classes must be present (AdminLTE 4 dropped them all).
 for sel in '.main-sidebar' '.content-wrapper' '.form-group' '.float-right'; do
