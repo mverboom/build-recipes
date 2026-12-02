@@ -1,5 +1,9 @@
 [INFO]
 arch=amd64
+# V8 compile with make -j 2 needs 3-4 GiB; without this the recipe is
+# placed on the smallest build node (mem=2560) and OOM-killed
+# (nodejs-lts 26.14.0, "Killed signal terminated program cc1plus").
+memory=6144
 
 [VERSION]
 wget -q -O - https://nodejs.org/en/download/ | sed 's/>v/>\nv/g' | sed -n 's/^v\([0-9.]\+\)<\/span><span[^>]*>LTS.*/\1/p' | sort -u | tail -1
