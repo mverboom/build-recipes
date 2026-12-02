@@ -1,5 +1,9 @@
 [INFO]
 arch=amd64
+# make -j $(nproc) on V8 is memory hungry and these old branches are not
+# measured; declaring a need keeps them off the 3 GiB build node
+# (BUILD.md "BUILD NODES").
+memory=6144
 
 [VERSION]
 B_GITVER -i "^10" https://github.com/nodejs/node/

@@ -1,6 +1,10 @@
 [INFO]
 arch=amd64
 # https://github.com/nodejs/help/issues/4406
+# make is deliberately single-job (see the link above) and the measured
+# peak is ~2.7 GiB; declaring it keeps the build off the 3 GiB build node
+# (BUILD.md "BUILD NODES").
+memory=4096
 
 [VERSION]
 B_GITVER -e 213123 https://github.com/nodejs/node/
