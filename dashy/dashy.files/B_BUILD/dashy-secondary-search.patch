@@ -1,0 +1,110 @@
+diff --git a/src/components/Settings/SearchBar.vue b/src/components/Settings/SearchBar.vue
+index a620299..4d829f2 100644
+--- a/src/components/Settings/SearchBar.vue
++++ b/src/components/Settings/SearchBar.vue
+@@ -20,6 +20,20 @@
+         class="clear-search"
+         :title="$t('search.clear-search-tooltip')"
+         @click="clearFilterInput">x</i>
++      <template v-if="secondarySearch && !minimalSearch">
++        <label for="filter-secondary">{{ secondarySearch.label }}</label>
++        <div class="search-wrap">
++          <input
++            id="filter-secondary"
++            v-model="secondaryInput"
++            role="searchbox"
++            :aria-label="secondarySearch.label"
++            :placeholder="secondarySearch.placeholder || ''"
++            :title="secondarySearch.placeholder || ''"
++            @keydown.enter.prevent.stop="secondarySubmitted"
++            @keydown.esc="secondaryInput = ''" />
++        </div>
++      </template>
+   </form>
+ </template>
+ 
+@@ -47,6 +61,7 @@ export default {
+   data() {
+     return {
+       input: '', // Users current search term
++      secondaryInput: '', // Query for the optional second search field
+       akn: new ArrowKeyNavigation(), // Class that manages arrow key naviagtion
+       getCustomKeyShortcuts,
+       emitFrame: null, // Pending requestAnimationFrame id, for coalescing keystrokes
+@@ -59,6 +74,10 @@ export default {
+     searchPrefs() {
+       return this.$store.getters.webSearch || {};
+     },
++    /* Optional second field next to the main search (e.g. a wiki search) */
++    secondarySearch() {
++      return this.searchPrefs.secondarySearch || null;
++    },
+     urlDetected() {
+       return this.searchPrefs.openUrlsDirectly && isUrlLike(this.input);
+     },
+@@ -196,6 +215,17 @@ export default {
+         this.clearFilterInput();
+       }
+     },
++
++    /* Launch the configured secondary search, if one is set up */
++    secondarySubmitted() {
++      const { secondarySearch } = this;
++      if (!secondarySearch || !secondarySearch.url) return;
++      const query = this.secondaryInput.trim();
++      if (!query) return;
++      const method = secondarySearch.openingMethod || 'sametab';
++      this.launchWebSearch(secondarySearch.url + encodeURIComponent(query), method);
++      this.secondaryInput = '';
++    },
+   },
+ };
+ </script>
+diff --git a/src/utils/config/ConfigSchema.json b/src/utils/config/ConfigSchema.json
+index 44dba42..6131001 100644
+--- a/src/utils/config/ConfigSchema.json
++++ b/src/utils/config/ConfigSchema.json
+@@ -520,6 +520,43 @@
+                 }
+               ],
+               "description": "A KV-pair of custom search bangs. The key should be the shortcut to type, and the value is the search engine, specified either by key or full URL"
++            },
++            "secondarySearch": {
++              "title": "Secondary Search",
++              "type": "object",
++              "additionalProperties": false,
++              "required": [
++                "url"
++              ],
++              "description": "An optional second search field, shown next to the main search bar, which sends the query to a fixed URL",
++              "properties": {
++                "label": {
++                  "title": "Label",
++                  "type": "string",
++                  "description": "Text shown in front of the field"
++                },
++                "placeholder": {
++                  "title": "Placeholder",
++                  "type": "string",
++                  "description": "Placeholder text in the search box"
++                },
++                "url": {
++                  "title": "URL",
++                  "type": "string",
++                  "description": "The URL to send the query to; the URL-encoded query is appended"
++                },
++                "openingMethod": {
++                  "title": "Search Opening Method",
++                  "type": "string",
++                  "enum": [
++                    "newtab",
++                    "sametab",
++                    "workspace"
++                  ],
++                  "default": "sametab",
++                  "description": "Set where you would like the results to open"
++                }
++              }
+             }
+           }
+         },

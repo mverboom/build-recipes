@@ -20,6 +20,14 @@ git checkout $B_VERSION
 # cleanly: a new upstream version that changes these lines fails the build here
 # instead of shipping a dashboard that loads its assets from the wrong place.
 patch -p1 --forward < $B_FILES/dashy-base-path.patch
+
+# Second patch: an optional second search field next to the main search bar,
+# configured as appConfig.webSearch.secondarySearch (label, placeholder, url,
+# openingMethod). Used for the wiki search box on the LNW dashboard. The new
+# config key is also added to ConfigSchema.json, so the startup validation does
+# not report it as an unknown property.
+patch -p1 --forward < $B_FILES/dashy-secondary-search.patch
+
 npm install
 npm run build -- --base=/dashy/
 
