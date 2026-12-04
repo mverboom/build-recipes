@@ -39,11 +39,24 @@ B_LINKFILE /opt/freecad/bin/freecad /usr/bin
 B_LINKFILE /opt/freecad/bin/freecadcmd /usr/bin
 
 [SECURITY]
-# With the vendored pillow/brotli/certifi/urllib3/setuptools upgraded in BUILD,
-# no advisory is at or above CRITICAL. What remains are aiohttp, msgpack and
-# multidict as bundled by upstream FreeCAD (HIGH and below), plus the pgxs
-# Makefile inside the image, which is data and never executed.
-vulnscan-ignore=GHSA-2g87-pp6c-29x5,GHSA-494j-54xm-rwp3,GHSA-54p9-h82j-f925,GHSA-5wr8-gcqf-gqf3,GHSA-6cjc-53gc-5rqm,GHSA-9xw5-w5jj-pvcg,GHSA-f9xw-jh8m-3mwq,GHSA-gx76-c99x-2c96,GHSA-j586-36cw-2gc2,GHSA-pqxq-w44r-73xw,PYSEC-2026-4244
+# The AppImage's vendored Python packages are upgraded in BUILD (pillow,
+# brotli, certifi, urllib3, setuptools), so those carry no advisories. What is
+# left is bundled by upstream and cannot be replaced from here.
+#
+# The one CRITICAL is GHSA-m665-v7pm-7grj (zip crate <= 9.0.4): zip 8.6.0 sits
+# in py_rattler 0.25.0, the Rust conda solver inside the AppImage's conda
+# environment (SBOM: py_rattler-0.25.0.dist-info/sboms/py-rattler.cyclonedx.json).
+# FreeCAD never imports conda/rattler (nothing under usr/Mod references it); it
+# is only reachable by running `conda install` inside the bundled environment.
+# It cannot be upgraded in place either: conda_rattler_solver 0.1.1 pins
+# py-rattler < 0.26, so replacing that wheel means upgrading the whole conda
+# stack in upstream's environment. Revisit when upstream's AppImage ships a
+# newer conda.
+#
+# Everything else is HIGH and below: aiohttp/tornado/filelock/virtualenv and the
+# Rust crates of that same conda solver, plus the pgxs Makefile inside the image
+# (data, never executed - that one is srcguard's).
+vulnscan-ignore=GHSA-24c4-3p7v-29cm,GHSA-28qf-cpwq-vmc2,GHSA-2mjx-qc3c-rqvc,GHSA-36hh-v3qg-5jq4,GHSA-394h-qwmc-48pf,GHSA-3rp8-rxj8-mvjw,GHSA-43mp-35q3-x3fq,GHSA-494p-63j8-28p3,GHSA-4w2j-m93h-cj5j,GHSA-558c-9hv2-4prj,GHSA-567q-5qvw-pf92,GHSA-5cjw-f85j-cv6r,GHSA-5pv8-vvhc-h7jv,GHSA-5rmc-48h2-hvcm,GHSA-5vjq-rrrf-7h2q,GHSA-6627-m3xw-93mp,GHSA-69hj-f68j-2879,GHSA-6g2r-675j-hx59,GHSA-6w3r-xr62-4xcp,GHSA-7gcf-g7xr-8hxj,GHSA-8hxf-qr8p-62x4,GHSA-8mx5-7m5m-r77g,GHSA-8rjx-v5ww-45pp,GHSA-9c4x-gm8v-wgc4,GHSA-9hj8-73fh-9963,GHSA-9j6q-wvj5-jgjg,GHSA-9vhv-jxww-xfm5,GHSA-c8m5-c952-6cm4,GHSA-c947-3pg5-gm8q,GHSA-c978-59m8-c77v,GHSA-chgr-c6px-7xpp,GHSA-cw65-gx24-rc82,GHSA-cwqr-hh33-gh44,GHSA-cx28-75q4-x26q,GHSA-fc2g-4w5p-6whm,GHSA-fq56-3cx3-fjxp,GHSA-h2v8-394m-p7vv,GHSA-h4cc-hm5h-fmm9,GHSA-hhxq-47xx-j5xx,GHSA-hjqx-j4rw-g7xv,GHSA-j8f7-rjxc-mr56,GHSA-jm3w-gw2p-xjfj,GHSA-m462-7rxw-wvpg,GHSA-m665-v7pm-7grj,GHSA-pcg2-g6cj-q92c,GHSA-pw86-h8fm-j323,GHSA-pw9p-v7r6-gx4p,GHSA-q7v9-x93c-xqv3,GHSA-qmx5-4p3x-wvqf,GHSA-qwgh-2vcv-g2f7,GHSA-r4j5-9xpp-3985,GHSA-rfpc-qcw5-3pc4,GHSA-v4x8-3wr5-3wq8,GHSA-vxj4-q4g9-crj7,GHSA-w44r-93j7-qv28,GHSA-xgw8-8ccx-rmqh,PYSEC-2026-4372,PYSEC-2026-4373,PYSEC-2026-4374,PYSEC-2026-4375,PYSEC-2026-4376,PYSEC-2026-4377,PYSEC-2026-4378,PYSEC-2026-4379,PYSEC-2026-4380,PYSEC-2026-4381,PYSEC-2026-4382,PYSEC-2026-4383,PYSEC-2026-4384,PYSEC-2026-4385,PYSEC-2026-4386,PYSEC-2026-4387,PYSEC-2026-4391,PYSEC-2026-4392,PYSEC-2026-4393,PYSEC-2026-4394,PYSEC-2026-4395,PYSEC-2026-4397,PYSEC-2026-4398,PYSEC-2026-4399,PYSEC-2026-4400,RUSTSEC-2023-0071,RUSTSEC-2024-0449,RUSTSEC-2026-0176,RUSTSEC-2026-0177,RUSTSEC-2026-0185,RUSTSEC-2026-0186,RUSTSEC-2026-0190,RUSTSEC-2026-0194,RUSTSEC-2026-0195,RUSTSEC-2026-0204,RUSTSEC-2026-0221,RUSTSEC-2026-0253,RUSTSEC-2026-0258,RUSTSEC-2026-0285,RUSTSEC-2026-0338,RUSTSEC-2026-0339,RUSTSEC-2026-0340,RUSTSEC-2026-0342,RUSTSEC-2026-0346,RUSTSEC-2026-0348,RUSTSEC-2026-0349,RUSTSEC-2026-0367,RUSTSEC-2026-0368,RUSTSEC-2026-0369,RUSTSEC-2026-0382,RUSTSEC-2026-0385,RUSTSEC-2026-0386,RUSTSEC-2026-0387,RUSTSEC-2026-0391,RUSTSEC-2026-0395,RUSTSEC-2026-0396,RUSTSEC-2026-0397,RUSTSEC-2026-0398,RUSTSEC-2026-0399,RUSTSEC-2026-0400,RUSTSEC-2026-0401,RUSTSEC-2026-0402,RUSTSEC-2026-0403,RUSTSEC-2026-0404,RUSTSEC-2026-0405,RUSTSEC-2026-0406,RUSTSEC-2026-0410,RUSTSEC-2026-0429,RUSTSEC-2026-0440,RUSTSEC-2026-0441,RUSTSEC-2026-0486,RUSTSEC-2026-0523,RUSTSEC-2026-0524,RUSTSEC-2026-0538,RUSTSEC-2026-0542,RUSTSEC-2026-0543,RUSTSEC-2026-0545,RUSTSEC-2026-0546,RUSTSEC-2026-0547,RUSTSEC-2026-0548,RUSTSEC-2026-0592
 srcguard-ignore=squashfs-root/usr/lib/pgxs/src/Makefile.global
 
 [PKG]

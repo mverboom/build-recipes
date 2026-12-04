@@ -52,7 +52,9 @@ dpkg-deb --extract "ladybird_${B_VERSION}_amd64.deb" "$B_INSTALLDIR"
 
 # Guards: the three things this recipe depends on. If upstream moves or renames
 # them, fail here instead of shipping a package that no longer behaves.
-test -x "$B_INSTALLDIR/opt/ladybird/bin/Ladybird"
+# 2026.49.0 renamed the executable from bin/Ladybird to bin/ladybird (and the
+# libexec helpers likewise); the old name failed this test silently.
+test -x "$B_INSTALLDIR/opt/ladybird/bin/ladybird"
 test -L "$B_INSTALLDIR/usr/bin/ladybird"
 test "$(cat "$B_INSTALLDIR/opt/ladybird/share/Lagom/package-format")" = "DEB"
 
@@ -77,5 +79,5 @@ Description: Ladybird web browser (alpha) - custom B_ORG build
  .
  Repackaged from the official Ubuntu 24.04 build published by the Ladybird
  Browser Initiative. The browser bundles its own Qt, ICU and FFmpeg.
-Depends: fonts-liberation2, libatomic1, libc6 (>= 2.39), libdrm2, libegl1, libgcc-s1, libglib2.0-0t64 (>= 2.79.0), libglx0, libopengl0, libpulse0, libstdc++6 (>= 13.1), libvulkan1, libwayland-client0, libwayland-cursor0, libwayland-egl1, libx11-6, libx11-xcb1, libxcb-cursor0, libxcb-icccm4, libxcb-image0, libxcb-keysyms1, libxcb-randr0, libxcb-render-util0, libxcb-render0, libxcb-shape0, libxcb-shm0, libxcb-sync1, libxcb-util1, libxcb-xfixes0, libxcb-xinput0, libxcb-xkb1, libxcb1, libxkbcommon-x11-0, libxkbcommon0
+Depends: fonts-liberation2, libatomic1, libc6 (>= 2.39), libdrm2, libegl1, libgcc-s1, libglib2.0-0t64 (>= 2.79.0), libglx0, libopengl0, libpipewire-0.3-0t64 (>= 0.3.1), libpulse0, libstdc++6 (>= 13.1), libvulkan1, libwayland-client0, libwayland-cursor0, libwayland-egl1, libx11-6, libx11-xcb1, libxcb-cursor0, libxcb-icccm4, libxcb-image0, libxcb-keysyms1, libxcb-randr0, libxcb-render-util0, libxcb-render0, libxcb-shape0, libxcb-shm0, libxcb-sync1, libxcb-util1, libxcb-xfixes0, libxcb-xinput0, libxcb-xkb1, libxcb1, libxkbcommon-x11-0, libxkbcommon0
 Recommends: libavcodec61
