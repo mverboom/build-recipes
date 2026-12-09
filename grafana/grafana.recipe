@@ -1,11 +1,14 @@
 [INFO]
 arch=amd64
+# The frontend build (nx + rspack, node --max-old-space-size 8000) needs more
+# than the backend build; keep the whole build on the local host.
+memory=12288
 
 [VERSION]
 B_GITVER https://github.com/grafana/grafana
 
 [REQUIRED]
-golang-B_PF gcc nodejs-B_PF g++ make yarn-B_PF
+golang-B_PF gcc nodejs-B_PF g++ make pnpm-B_PF
 
 [BUILD]
 # 20250815 MV: Seems to require nodejs v22.16 specifically
@@ -30,13 +33,23 @@ make build-go GO_BUILD_TAGS=oss WIRE_TAGS=oss
 #go run build.go setup
 #go run build.go build
 
+# 20261209 grafana 13.4.0 replaced yarn (yarn.lock, yarn@4 via corepack) with
+# pnpm (pnpm-lock.yaml, packageManager pnpm@12.25.1). Yarn 1.x refuses to run in
+# a tree whose packageManager is not yarn@0.x/1.x. pnpm's default pmOnFail is
+# "download", so the pnpm from pnpm-B_PF runs the version pinned by grafana.
+# NODE_ENV=production is not exported here: pnpm would then skip the
+# devDependencies the frontend build needs (build-frontend.sh sets it itself).
 export NODE_OPTIONS="--max_old_space_size=8000"
-export NODE_ENV=production
-yarn install
-yarn build
+export CI=true
+export NX_DAEMON=false
+export NX_NO_CLOUD=true
+pnpm install --frozen-lockfile
+# writes the complete static root to dist/frontend (make build-js)
+bash scripts/build-frontend.sh
 
 mkdir -p $B_INSTALLDIR/opt/grafana/bin $B_INSTALLDIR/etc/grafana
-tar cfB - public | (cd $B_INSTALLDIR/opt/grafana ; tar xfB - )
+mkdir -p $B_INSTALLDIR/opt/grafana/public
+tar cfB - -C dist/frontend . | (cd $B_INSTALLDIR/opt/grafana/public ; tar xfB - )
 cd conf
 tar cfB - defaults.ini provisioning | (cd $B_INSTALLDIR/etc/grafana; tar xfB - )
 cd ..
