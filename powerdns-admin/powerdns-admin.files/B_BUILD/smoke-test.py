@@ -515,6 +515,22 @@ def main():
                     if not present:
                         failures.append("%s: missing %r -- %s" % (path, marker, why))
 
+            # The deployment serves the app under /powerdns-admin/ via
+            # X-Forwarded-Prefix. If ProxyFix does not honour it, every AJAX URL
+            # loses the prefix and buttons post into the void (the 2026-12
+            # "saving a record does nothing" bug).
+            proxied = client.get("/dashboard/",
+                                 headers={"X-Forwarded-Prefix": "/powerdns-admin"})
+            body = proxied.data.decode("utf-8", "replace")
+            missing = [needle for needle in ('"script_root": "/powerdns-admin"',
+                                             "/powerdns-admin/static/")
+                       if needle not in body]
+            if proxied.status_code != 200 or missing:
+                failures.append("X-Forwarded-Prefix /powerdns-admin not honoured (%s)"
+                                % (missing or "HTTP %d" % proxied.status_code))
+            else:
+                print("smoke: %-38s honoured" % "X-Forwarded-Prefix")
+
             # --- what the buttons' requests do (not just render) ---
             check_bundle(root, failures)
             check_buttons(client, fake, failures)
@@ -526,8 +542,16 @@ def main():
             failures.append("/login: HTTP %d" % response.status_code)
         else:
             print("smoke: %-38s 200" % "/login")
-            check_js(node, list(inline_scripts(response.data.decode("utf-8", "replace"))),
-                     "/login", failures)
+            body = response.data.decode("utf-8", "replace")
+            check_js(node, list(inline_scripts(body)), "/login", failures)
+
+            # The login page has no pdaConfig block; just check that the
+            # prefix reaches the generated asset URLs.
+            proxied = anonymous.get("/login",
+                                    headers={"X-Forwarded-Prefix": "/powerdns-admin"})
+            if (proxied.status_code != 200
+                    or "/powerdns-admin/static/" not in proxied.data.decode("utf-8", "replace")):
+                failures.append("X-Forwarded-Prefix /powerdns-admin ignored by /login")
 
     for message in collector.seen:
         failures.append("logged exception while rendering: " + message)

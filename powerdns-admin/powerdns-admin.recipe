@@ -49,6 +49,18 @@ if grep -q "link.onclick = function(event) {" powerdnsadmin/templates/domain.htm
     echo "ERROR: domain.html link.onclick syntax error not fixed" >&2
     exit 1
 fi
+# The deployment serves the app under /powerdns-admin/ (nginx strips the prefix
+# and every URL was previously faked with sub_filter rules, which is exactly how
+# the 2026-12 "saving a record does nothing" bug happened). ProxyFix does not
+# honour X-Forwarded-Prefix unless x_prefix is enabled, so enable it and let the
+# application generate correct URLs.
+if grep -q 'ProxyFix(app.wsgi_app)$' powerdnsadmin/__init__.py; then
+    sed -i 's/ProxyFix(app.wsgi_app)/ProxyFix(app.wsgi_app, x_prefix=1)/' powerdnsadmin/__init__.py
+fi
+if ! grep -q 'ProxyFix(app.wsgi_app, x_prefix=1)' powerdnsadmin/__init__.py; then
+    echo "ERROR: could not enable ProxyFix x_prefix in powerdnsadmin/__init__.py" >&2
+    exit 1
+fi
 # Remove unused dead variant templates containing alsyundawy branding
 rm -f powerdnsadmin/templates/[0-9]*.html
 # Remove custom alsyundawy logo files (original PDA has no logo.png)
