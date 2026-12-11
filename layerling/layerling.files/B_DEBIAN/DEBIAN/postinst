@@ -1,0 +1,23 @@
+#!/bin/sh
+set -e
+
+if ! getent group layerling > /dev/null; then
+    addgroup --quiet --system layerling
+fi
+if ! getent passwd layerling > /dev/null; then
+    adduser --quiet --system --ingroup layerling --home /opt/layerling \
+        --no-create-home --disabled-password --shell /bin/bash layerling
+    usermod -c "layerling daemon" layerling
+fi
+
+# The service account owns the state directory. layerling keeps bookkeeping next
+# to the designs inside the shared folder, so the folder itself must be writable
+# by the account and not just by root.
+mkdir -p /var/lib/layerling/shared-projects
+mkdir -p /var/log/layerling
+chown -R layerling:layerling /var/lib/layerling /var/log/layerling
+chmod 750 /var/lib/layerling /var/log/layerling /var/lib/layerling/shared-projects
+
+systemctl enable layerling
+systemctl daemon-reload
+systemctl restart layerling

@@ -1,0 +1,87 @@
+[INFO]
+arch=amd64
+
+[VERSION]
+B_GITVER -r 's/^v//' https://github.com/henmedia/layerling
+
+[REQUIRED]
+nodejs-lts-B_PF python3 make g++
+
+[BUILD]
+B_GET git https://github.com/henmedia/layerling layerling
+cd layerling
+git checkout tags/v$B_VERSION
+
+# This copy is kept current by the package (apt, and the nightly build), not by
+# downloading a release from GitHub, so switch off the "Update available" notice:
+# at page load the browser otherwise asks api.github.com/repos/henmedia/layerling/
+# releases/latest and, because upstream releases several times a week, shows the
+# banner on the start page and the link in the footer of every copy whose domain
+# is not in upstream's PUBLISHED_HOSTS. This does what upstream does for its own
+# layerling.com (useAppUpdate.ts). The footer's Source and Release notes links
+# still point at upstream, and nothing else is changed.
+# Guarded both ways, so a rename upstream fails the build instead of quietly
+# shipping the notice again.
+UPDATE_CHECK=apps/web/src/lib/useAppUpdate.ts
+grep -q 'PUBLISHED_HOSTS.has(window.location.hostname' $UPDATE_CHECK || { echo "layerling: update-check anchor missing in $UPDATE_CHECK - upstream changed, review the patch" >&2; exit 1; }
+perl -pi -e 's/^  return typeof window === "undefined" \|\| !PUBLISHED_HOSTS\.has\(window\.location\.hostname\.toLowerCase\(\)\);$/  return false;/' $UPDATE_CHECK
+grep -qx '  return false;' $UPDATE_CHECK || { echo "layerling: update-check patch did not apply to $UPDATE_CHECK" >&2; exit 1; }
+
+# The upstream lock resolves next to 15.5.27, which has a CRITICAL advisory
+# (GHSA-2464-fhr4-w9xw: unauthenticated RCE in the image optimization API,
+# patched in 15.5.28). `npm update next` rewrites only that entry in
+# package-lock.json and stays inside the range upstream declares (^15.5.26),
+# so a future upstream bump to a new major is followed rather than pinned back.
+# --package-lock-only keeps this from installing anything; `npm ci` follows.
+npm update next --package-lock-only
+
+# Full dependency install for the build, then the Next.js production build.
+# The prebuild step copies the OpenCascade WASM runtime into apps/web/public
+# and generates the in-app guide, so it has to run before the build output is
+# collected. NODE_ENV is deliberately NOT set for `npm ci`: npm would then skip
+# the devDependencies (typescript, vitest) that `next build` needs.
+npm ci
+NODE_ENV=production npm run build
+
+# Production dependencies only for the runtime tree, as the upstream Dockerfile
+# does. --ignore-scripts is deliberately not used, so the optional sharp
+# prebuild is left in place rather than half-installed.
+rm -rf node_modules
+npm ci --omit=dev
+npm cache clean --force
+
+# Runtime fileset mirrors the upstream image: the root manifest, the production
+# node_modules and the built app under apps/web. apps/web has no package.json of
+# its own, so the root one must be present for `next start apps/web`.
+mkdir -p $B_INSTALLDIR/opt/layerling/apps/web
+cp package.json package-lock.json $B_INSTALLDIR/opt/layerling/
+cp -r node_modules $B_INSTALLDIR/opt/layerling/
+cp -r apps/web/.next $B_INSTALLDIR/opt/layerling/apps/web/.next
+cp -r apps/web/public $B_INSTALLDIR/opt/layerling/apps/web/public
+
+# Data and log directories
+mkdir -p $B_INSTALLDIR/var/lib/layerling/shared-projects
+mkdir -p $B_INSTALLDIR/var/log/layerling
+
+[PKG]
+type=deb
+torepo=y
+
+[DEB]
+Package: layerling
+Version: B_VERSION
+Section: layerling
+Priority: optional
+Architecture: B_ARCH
+Maintainer: B_MAIL
+Description: layerling - browser 3D CAD for 3D printing
+ layerling is a local-first 3D design editor that runs in the browser, aimed at
+ people coming from Tinkercad but wanting exact CAD geometry: shapes that are
+ solid or hole and grouped into a part, chamfer and fillet, hollowing, sketches
+ that extrude or revolve, threads, and export to STL, 3MF, OBJ and STEP.
+ .
+ This package installs the Next.js production server under a systemd unit.
+ Designs live in the browser by default; LAYERLING_SHARED_PROJECTS_DIR (see
+ /etc/default/layerling) adds a shared folder on the server beside them.
+Homepage: https://github.com/henmedia/layerling
+Depends: nodejs-lts-B_PF

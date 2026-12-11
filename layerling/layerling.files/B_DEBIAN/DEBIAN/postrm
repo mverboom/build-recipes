@@ -1,0 +1,11 @@
+#!/bin/sh
+set -e
+
+if [ "$1" = "purge" ] ; then
+    systemctl stop layerling 2>/dev/null || true
+    if getent passwd layerling >/dev/null; then
+        if which deluser >/dev/null 2>&1; then
+            deluser --quiet --system layerling || echo "Could not remove layerling user."
+        fi
+    fi
+fi

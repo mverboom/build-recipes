@@ -1,0 +1,31 @@
+# layerling configuration variables
+
+# The address and port this copy listens on.
+#
+# next start takes only the PORT from the environment and always needs the bind
+# address as a command line option, so the unit passes LAYERLING_HOST through
+# -H and LAYERLING_PORT through -p. Next's own default is 0.0.0.0, i.e. every
+# interface.
+#
+# 127.0.0.1 keeps it reachable only through a reverse proxy on this machine,
+# which is the safe default: layerling has no authentication of its own, so
+# anyone who can reach the port can read and change the designs in the shared
+# folder below. Set LAYERLING_HOST to 0.0.0.0 to publish it on the network
+# directly.
+LAYERLING_HOST=127.0.0.1
+LAYERLING_PORT=3000
+
+# A folder of designs shared between everyone who opens this copy. The start
+# page then shows an "On the server" folder beside the designs that live in each
+# person's browser, and designs can be dragged between the two. Comment this out
+# for purely browser-local designs (the upstream default).
+LAYERLING_SHARED_PROJECTS_DIR=/var/lib/layerling/shared-projects
+
+# Let an AI client (MCP) reach this copy over the network. Off by default: the
+# MCP bridge only runs under `next start` when these are set, and whoever holds
+# the token can read and change the designs that are open in a browser. Use a
+# long random token and only on a trusted network.
+#LAYERLING_MCP_REMOTE=true
+#LAYERLING_MCP_TOKEN=
+# Only needed when it is reached through a real domain behind a proxy.
+#LAYERLING_MCP_ALLOWED_HOSTS=

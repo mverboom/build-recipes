@@ -1,0 +1,27 @@
+[Unit]
+Description=layerling browser 3D CAD server
+Documentation=https://github.com/henmedia/layerling
+After=network.target
+
+[Service]
+User=layerling
+Group=layerling
+WorkingDirectory=/opt/layerling
+
+# Defaults; /etc/default/layerling overrides them (systemd applies
+# EnvironmentFile after Environment).
+Environment=NODE_ENV=production
+Environment=NEXT_TELEMETRY_DISABLED=1
+Environment=LAYERLING_HOST=127.0.0.1
+Environment=LAYERLING_PORT=3000
+EnvironmentFile=-/etc/default/layerling
+
+# -H has to be passed explicitly: `next start` reads only PORT from the
+# environment (its -H help text documents no env), and otherwise binds 0.0.0.0.
+ExecStart=/usr/bin/node /opt/layerling/node_modules/next/dist/bin/next start -H ${LAYERLING_HOST} -p ${LAYERLING_PORT} apps/web
+
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
