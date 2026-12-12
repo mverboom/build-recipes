@@ -2,10 +2,13 @@
 arch=amd64
 
 [VERSION]
-B_GITVER https://github.com/drwetter/testssl.sh
+# drwetter/testssl.sh is a redirect to the canonical testssl/testssl.sh, and
+# `git ls-remote --tags` returns nothing through that redirect (git clone still
+# works, but the version check silently produced no output).
+B_GITVER https://github.com/testssl/testssl.sh
 
 [BUILD]
-B_GET git https://github.com/drwetter/testssl.sh testssl
+B_GET git https://github.com/testssl/testssl.sh testssl
 cd testssl
 git checkout v$B_VERSION
 BIN=$B_INSTALLDIR/opt/testssl/bin
