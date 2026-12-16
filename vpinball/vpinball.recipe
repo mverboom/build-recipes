@@ -1,0 +1,52 @@
+[INFO]
+arch=amd64
+
+[VERSION]
+# Release tags look like v10.9.0-7328-01908a0fb: version, release number and
+# short sha in one tag. Keep the whole tag (minus "v") as version so that
+# "git checkout v$B_VERSION" resolves; the hyphen is a valid Debian separator.
+# -a: the release tags end in a short sha, and the default filter drops any
+# tag ending in "b" (reads as beta), which would skip the newest release.
+B_GITVER -a -r 's/^v//' https://github.com/vpinball/vpinball
+
+[REQUIRED]
+build-essential curl wget file unzip cmake nasm bison flex autoconf automake libtool pkg-config zlib1g-dev libdrm-dev libgbm-dev libglu1-mesa-dev libegl-dev libgl1-mesa-dev libwayland-dev libwayland-egl-backend-dev libudev-dev libx11-dev libxcursor-dev libxi-dev libxss-dev libxtst-dev libxkbcommon-dev libxrandr-dev libasound2-dev libpipewire-0.3-dev
+
+[BUILD]
+B_GET git https://github.com/vpinball/vpinball vpinball
+cd vpinball
+B_GITCHECKOUT v$B_VERSION
+# external.sh builds the bundled dependencies (SDL3, bgfx, ffmpeg, PinMAME,
+# FreeImage, libwinevbs, ...) and stages them into third-party/
+# DESTDIR is exported by the build script for package staging. external.sh runs
+# its own "make install" steps into a local prefix; DESTDIR would redirect those
+# (x264 lands outside the tree, ffmpeg then cannot find libx264).
+env -u DESTDIR BUILD_TYPE=Release ./platforms/linux-x64/external.sh
+cmake -DRENDERER=BGFX -DPLATFORM=linux -DARCH=x64 -DCMAKE_BUILD_TYPE=Release -B build/Release
+cmake --build build/Release -- -j$(nproc)
+mkdir -p $B_INSTALLDIR/opt/vpinball $B_INSTALLDIR/usr/bin
+cp build/Release/VPinballX_BGFX $B_INSTALLDIR/opt/vpinball/
+cp -a build/Release/*.so build/Release/*.so.* $B_INSTALLDIR/opt/vpinball/
+cp -r build/Release/assets build/Release/plugins build/Release/scripts build/Release/docs $B_INSTALLDIR/opt/vpinball/
+ln -s /opt/vpinball/VPinballX_BGFX $B_INSTALLDIR/usr/bin/vpinball
+
+[PKG]
+type=deb
+torepo=y
+
+[DEB]
+Package: vpinball
+Version: B_VERSION
+Section: games
+Priority: optional
+Architecture: B_ARCH
+Maintainer: B_MAIL
+Homepage: https://github.com/vpinball/vpinball
+Description: Visual Pinball X standalone player (BGFX), B_ORG build
+Depends: libc6, libstdc++6, libgcc-s1, zlib1g, libx11-6, libxext6, libxrandr2, libxi6, libxcursor1, libxss1, libxtst6, libxkbcommon0, libwayland-client0, libwayland-cursor0, libwayland-egl1, libegl1, libgl1, libdrm2, libgbm1, libdecor-0-0, libasound2t64, libpipewire-0.3-0t64, libpulse0, libudev1, libvulkan1
+
+[SECURITY]
+# external.sh downloads ~20 dependency tarballs at build time and the tree
+# contains many upstream CMakeLists/Makefiles that legitimately fetch things;
+# the guard is heuristic, so report only.
+srcguard=advisory
