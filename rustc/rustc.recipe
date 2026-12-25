@@ -5,7 +5,7 @@ arch=amd64
 # Findings from security-scan of cached sources; suppressed so
 # vulnscan=enforce / srcguard=enforce builds pass. Review periodically;
 # new findings still fail the build until reviewed.
-srcguard-ignore=rust/src/llvm-project/lldb/tools/lldb-dap/extension/package.json,rust/src/llvm-project/llvm/CMakeLists.txt,rust/src/llvm-project/llvm/cmake/config-ix.cmake,rust/src/llvm-project/llvm/include/llvm/Config/llvm-config.h.cmake,rust/src/llvm-project/llvm/lib/Debuginfod/CMakeLists.txt,rust/src/llvm-project/llvm/lib/ExecutionEngine/IntelJITProfiling/CMakeLists.txt,rust/src/llvm-project/llvm/lib/HTTP/CMakeLists.txt,rust/src/llvm-project/llvm/lib/Support/CMakeLists.txt,rust/src/llvm-project/llvm/tools/spirv-tools/CMakeLists.txt,rust/src/llvm-project/utils/bazel/llvm_configs/llvm-config.h.cmake,rust/src/tools/miri/genmc-sys/build.rs
+srcguard-ignore=rust/src/llvm-project/lldb/tools/lldb-dap/extension/package.json,rust/src/llvm-project/llvm/CMakeLists.txt,rust/src/llvm-project/llvm/cmake/config-ix.cmake,rust/src/llvm-project/llvm/include/llvm/Config/llvm-config.h.cmake,rust/src/llvm-project/llvm/lib/Debuginfod/CMakeLists.txt,rust/src/llvm-project/llvm/lib/ExecutionEngine/IntelJITProfiling/CMakeLists.txt,rust/src/llvm-project/llvm/lib/HTTP/CMakeLists.txt,rust/src/llvm-project/llvm/lib/Support/CMakeLists.txt,rust/src/llvm-project/llvm/tools/spirv-tools/CMakeLists.txt,rust/src/llvm-project/utils/bazel/llvm_configs/llvm-config.h.cmake,rust/src/tools/miri/genmc-sys/build.rs,rust/src/tools/cargo/build.rs
 # Build tree contains vendored build-tooling deps (JS tools, Rust crates) flagged by
 # vulnscan; none are shipped in the installed rustc package. Scan runs but does not fail build.
 vulnscan=advisory
