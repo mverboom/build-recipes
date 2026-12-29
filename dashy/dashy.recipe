@@ -28,7 +28,10 @@ patch -p1 --forward < $B_FILES/dashy-base-path.patch
 # not report it as an unknown property.
 patch -p1 --forward < $B_FILES/dashy-secondary-search.patch
 
-npm install
+# Upstream declares sass ^2.3.0 (dev) while vite peerOptional still says
+# sass ^1.70.0. Upstream builds with yarn (yarn.lock pins sass 2.3.0), so only
+# npm strict peer resolution objects: allow legacy peer deps.
+npm install --legacy-peer-deps
 npm run build -- --base=/dashy/
 
 # Install the application the same way as the upstream Docker image, so the
@@ -47,7 +50,7 @@ install -D -m 0644 user-data/conf.yml $B_INSTALLDIR/usr/share/dashy/conf.yml.def
 
 # Drop the dev dependencies but keep the exact versions that were just used to
 # build (mirrors the Dockerfile "deps" stage, without a lockfile to re-resolve).
-npm prune --omit=dev
+npm prune --omit=dev --legacy-peer-deps
 cp -r node_modules $B_INSTALLDIR/opt/dashy/
 
 # Runtime data: the writable config (USER_DATA_DIR) and its backups.
