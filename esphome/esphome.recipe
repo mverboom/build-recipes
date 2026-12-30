@@ -16,6 +16,9 @@ DEST=$B_INSTALLDIR/var/lib/esphome-venv
 mkdir -p "$DEST"
 python3 -m venv $DEST
 source $DEST/bin/activate
+# The venv's bundled pip is older and hit by several advisories; upgrade it
+# first so only unfixed orjson/Pillow findings remain (see [SECURITY] below).
+pip install --upgrade pip
 pip install esphome==$B_VERSION 'esphome-device-builder[esphome]'
 # esphome 2026.10.0 pins pillow==12.3.0, which is hit by three CRITICAL
 # advisories that are only fixed in Pillow 13.0.0 (GHSA-332p-7hrc-92wf,
@@ -43,3 +46,8 @@ Description: ESPHome custom B_ORG build
 Homepage: https://esphome.io/
 Recommends: lighttpd
 Depends: python3,python3-setuptools,python3-six,openssl,python3-requests,python3-voluptuous,python3-yaml,python3-colorama,python3-tornado,python3-zeroconf,python3-serial,python3-click,python3-reportlab,python3-svglib,python3-venv,libusb-1.0-0
+
+[SECURITY]
+# orjson 3.13.0 and Pillow 13.0.0 are the latest releases on PyPI and have no
+# fixed version yet for these advisories (orjson HIGH/CRITICAL, Pillow MODERATE).
+vulnscan-ignore=GHSA-8w9h-qcf8-jg86,GHSA-gxwc-9pfr-x84p,GHSA-rr9w-vmjp-9cg9,GHSA-x24x-6cph-g679,GHSA-xx49-6mph-j9xm,PYSEC-2026-4403,PYSEC-2026-4404,PYSEC-2026-4405,PYSEC-2026-4406
