@@ -1,0 +1,297 @@
+diff --git a/src/http.rs b/src/http.rs
+index 7e78e00..a31fcf5 100644
+--- a/src/http.rs
++++ b/src/http.rs
+@@ -31,6 +31,11 @@ pub fn get_json<T: DeserializeOwned>(
+ ) -> Result<T, HttpError> {
+     request_with_retry(
+         || client.get(url).headers(headers.clone()).send(),
++        |response| {
++            check_http_status(response).and_then(|response| {
++                response.json::<T>().map_err(HttpError::from)
++            })
++        },
+         max_retries,
+         retry_delay_stepsize,
+     )
+@@ -42,8 +47,29 @@ pub fn post(
+     headers: HeaderMap,
+     body: String,
+ ) -> Result<Response, HttpError> {
+-    let response = client.post(url).headers(headers).body(body).send()?;
+-    check_http_status(response)
++    post_with_retry(client, url, headers, body, 0, 0)
++}
++
++pub fn post_with_retry(
++    client: &Client,
++    url: &str,
++    headers: HeaderMap,
++    body: String,
++    max_retries: u32,
++    retry_delay_stepsize: u32,
++) -> Result<Response, HttpError> {
++    request_with_retry(
++        || {
++            client
++                .post(url)
++                .headers(headers.clone())
++                .body(body.clone())
++                .send()
++        },
++        check_http_status,
++        max_retries,
++        retry_delay_stepsize,
++    )
+ }
+ 
+ fn check_http_status(response: Response) -> Result<Response, HttpError> {
+@@ -60,17 +86,15 @@ fn check_http_status(response: Response) -> Result<Response, HttpError> {
+     Err(HttpError::ServerError(status, body))
+ }
+ 
+-fn request_with_retry<T: DeserializeOwned>(
++fn request_with_retry<T>(
+     send: impl Fn() -> reqwest::Result<Response>,
++    parse: impl Fn(Response) -> Result<T, HttpError>,
+     max_retries: u32,
+     retry_delay_stepsize: u32,
+ ) -> Result<T, HttpError> {
+     let mut attempt = 0;
+     loop {
+-        let result = send()
+-            .map_err(HttpError::from)
+-            .and_then(check_http_status)
+-            .and_then(|r| r.json::<T>().map_err(HttpError::from));
++        let result = send().map_err(HttpError::from).and_then(|r| parse(r));
+ 
+         let e = match result {
+             Ok(value) => return Ok(value),
+@@ -108,6 +132,11 @@ mod request_with_retry {
+             .into())
+     }
+ 
++    fn json_parse(response: Response) -> Result<serde_json::Value, HttpError> {
++        check_http_status(response)
++            .and_then(|response| response.json::<serde_json::Value>().map_err(HttpError::from))
++    }
++
+     #[test]
+     fn unauthorized_not_retried() {
+         let calls = Cell::new(0);
+@@ -116,7 +145,7 @@ mod request_with_retry {
+             response_with(reqwest::StatusCode::UNAUTHORIZED)
+         };
+ 
+-        let result = request_with_retry::<serde_json::Value>(send, MAX_RETRIES, NO_DELAY);
++        let result = request_with_retry(send, json_parse, MAX_RETRIES, NO_DELAY);
+ 
+         assert!(matches!(result, Err(HttpError::Unauthorized(_))));
+         assert_eq!(calls.get(), 1);
+@@ -130,7 +159,7 @@ mod request_with_retry {
+             response_with(reqwest::StatusCode::INTERNAL_SERVER_ERROR)
+         };
+ 
+-        let result = request_with_retry::<serde_json::Value>(send, MAX_RETRIES, NO_DELAY);
++        let result = request_with_retry(send, json_parse, MAX_RETRIES, NO_DELAY);
+ 
+         assert!(matches!(result, Err(HttpError::ServerError(..))));
+         assert_eq!(calls.get(), MAX_RETRIES + 1);
+diff --git a/src/main.rs b/src/main.rs
+index 1f62df9..fd80686 100644
+--- a/src/main.rs
++++ b/src/main.rs
+@@ -79,11 +79,15 @@ fn main() -> anyhow::Result<()> {
+                 );
+                 Some(mb_left)
+             }
++            Ok(IsReplenished::WaitingForAvailability { mb_left }) => {
++                println!("Nog {mb_left} MB in de bundel. Aanvuller nog niet beschikbaar.");
++                Some(mb_left)
++            }
+             Err(e) => {
+                 if matches!(e, OdidoError::Unauthorized) {
+                     return Err(e.into());
+                 }
+-                eprintln!("Fout bij bekijken (en eventueel aanvragen) bundels: {e:#?}");
++                eprintln!("Fout bij bekijken (en eventueel aanvragen) bundels: {e}");
+                 None
+             }
+         };
+@@ -97,7 +101,11 @@ fn main() -> anyhow::Result<()> {
+                 break Ok(());
+             }
+             RunMode::Loop => {
+-                let interval = interval_mode.determine_duration(mb_left.unwrap_or(0)); // Default naar laagste bij Dynamic
++                // Bij een fout is mb_left None: gebruik dan het hoge interval
++                // (u32::MAX valt boven de dynamische drempel) in plaats van
++                // het lage interval, zodat een API-storing niet elke seconde
++                // opnieuw wordt geprobeerd.
++                let interval = interval_mode.determine_duration(mb_left.unwrap_or(u32::MAX));
+                 let sleep_for: Duration = interval.saturating_sub(started.elapsed());
+                 std::thread::sleep(sleep_for);
+             }
+diff --git a/src/odido/mod.rs b/src/odido/mod.rs
+index 15c1175..c0f723a 100644
+--- a/src/odido/mod.rs
++++ b/src/odido/mod.rs
+@@ -2,8 +2,10 @@ pub mod auth;
+ mod models;
+ 
+ use crate::config::AuthenticatedConfig;
+-use crate::http::{HttpError, get_json, post};
+-use models::{Bundle, BundlesResponse, SubscriptionsResource, SubscriptionsResponse};
++use crate::http::{HttpError, get_json, post_with_retry};
++use models::{
++    AvailableBundlesResponse, Bundle, BundlesResponse, SubscriptionsResource, SubscriptionsResponse,
++};
+ use reqwest::blocking::Client;
+ use reqwest::header::{ACCEPT, AUTHORIZATION, CONTENT_TYPE, HeaderMap, HeaderValue, USER_AGENT};
+ use thiserror::Error;
+@@ -22,6 +24,9 @@ pub enum IsReplenished {
+         mb_left: u32,
+         mb_left_to_replenish: u32,
+     },
++    WaitingForAvailability {
++        mb_left: u32,
++    },
+     Replenished {
+         mb_left: u32,
+     },
+@@ -112,11 +117,22 @@ impl OdidoClient {
+                 )
+             })?;
+ 
+-        let url = format!("{personal_api_uri}/roamingbundles");
++        let url = personal_api_uri;
+         self.subscription_url = Some(url.clone());
+         Ok(url)
+     }
+ 
++    fn roamingbundles_url(&mut self) -> Result<String, OdidoError> {
++        Ok(format!("{}/roamingbundles", self.resolve_subscription_url()?))
++    }
++
++    fn available_roamingbundles_url(&mut self) -> Result<String, OdidoError> {
++        Ok(format!(
++            "{}/availableroamingbundles",
++            self.resolve_subscription_url()?
++        ))
++    }
++
+     fn calculate_mb_left(bundles: &[Bundle]) -> u32 {
+         bundles
+             .iter()
+@@ -140,7 +156,7 @@ impl OdidoClient {
+     }
+ 
+     fn bundles(&mut self) -> Result<Vec<Bundle>, OdidoError> {
+-        let url = self.resolve_subscription_url()?;
++        let url = self.roamingbundles_url()?;
+         let response: BundlesResponse = get_json(
+             &self.client,
+             &url,
+@@ -152,15 +168,55 @@ impl OdidoClient {
+         Ok(response.bundles)
+     }
+ 
+-    fn request_bundle(&mut self) -> Result<(), OdidoError> {
+-        let url = self.resolve_subscription_url()?;
++    fn available_aanvuller_code(&mut self) -> Result<Option<(String, String)>, OdidoError> {
++        let url = self.available_roamingbundles_url()?;
++        let response: AvailableBundlesResponse = get_json(
++            &self.client,
++            &url,
++            self.auth_headers()?,
++            self.config.http_max_retries,
++            self.config.http_retry_delay_step,
++        )?;
++
++        if let Some(bundle) = response.bundles.iter().find(|bundle| {
++            bundle.buying_code.as_deref() == Some(self.config.odido_buying_code.as_str())
++        }) {
++            return Ok(Some((
++                self.config.odido_buying_code.clone(),
++                bundle.name.clone().unwrap_or_default(),
++            )));
++        }
++
++        let alternative = response.bundles.iter().find(|bundle| {
++            bundle.buying_code.is_some()
++                && bundle
++                    .name
++                    .as_deref()
++                    .is_some_and(|name| name.to_lowercase().contains("aanvuller"))
++        });
++
++        Ok(alternative.map(|bundle| {
++            (
++                bundle.buying_code.clone().unwrap_or_default(),
++                bundle.name.clone().unwrap_or_default(),
++            )
++        }))
++    }
++
++    fn request_bundle(&mut self, buying_code: &str) -> Result<(), OdidoError> {
++        let url = self.roamingbundles_url()?;
+         let mut headers = self.auth_headers()?;
+         headers.insert(CONTENT_TYPE, HeaderValue::from_static("application/json"));
+ 
+-        let body =
+-            serde_json::json!({ "Bundles": [{ "BuyingCode": &self.config.odido_buying_code }] })
+-                .to_string();
+-        post(&self.client, &url, headers, body)?;
++        let body = serde_json::json!({ "Bundles": [{ "BuyingCode": buying_code }] }).to_string();
++        post_with_retry(
++            &self.client,
++            &url,
++            headers,
++            body,
++            self.config.http_max_retries,
++            self.config.http_retry_delay_step,
++        )?;
+         Ok(())
+     }
+ 
+@@ -177,7 +233,18 @@ impl OdidoClient {
+                 mb_left_to_replenish: mb_left - self.config.mb_threshold,
+             });
+         }
+-        self.request_bundle()?;
++
++        let Some((buying_code, bundle_name)) = self.available_aanvuller_code()? else {
++            return Ok(IsReplenished::WaitingForAvailability { mb_left });
++        };
++
++        if buying_code != self.config.odido_buying_code {
++            println!(
++                "Alternatieve BuyingCode gebruikt voor aanvuller: {buying_code} ({bundle_name})"
++            );
++        }
++
++        self.request_bundle(&buying_code)?;
+         let mb_left_after = Self::calculate_mb_left(&self.bundles()?);
+         Ok(IsReplenished::Replenished {
+             mb_left: mb_left_after,
+diff --git a/src/odido/models.rs b/src/odido/models.rs
+index 2448113..85c7e16 100644
+--- a/src/odido/models.rs
++++ b/src/odido/models.rs
+@@ -46,3 +46,17 @@ pub struct BundlesResponse {
+     #[serde(rename = "Bundles")]
+     pub bundles: Vec<Bundle>,
+ }
++
++#[derive(Deserialize)]
++pub struct AvailableBundle {
++    #[serde(rename = "Name")]
++    pub name: Option<String>,
++    #[serde(rename = "BuyingCode")]
++    pub buying_code: Option<String>,
++}
++
++#[derive(Deserialize)]
++pub struct AvailableBundlesResponse {
++    #[serde(rename = "Bundles")]
++    pub bundles: Vec<AvailableBundle>,
++}

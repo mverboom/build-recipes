@@ -1,0 +1,60 @@
+diff --git a/src/config.rs b/src/config.rs
+index 1808f81..8c8eb49 100644
+--- a/src/config.rs
++++ b/src/config.rs
+@@ -131,6 +131,15 @@ where
+ }
+ 
+ fn determine_interval_config() -> Result<IntervalMode> {
++    // Seconden-varianten hebben voorrang op de minuten-varianten, zodat ook
++    // sub-minuut pollen mogelijk is (bijv. vlak voordat een aanvuller leeg is).
++    if let Some(seconds) = parse_env::<u64>("CHECK_INTERVAL_SECONDS")? {
++        if seconds < 1 {
++            anyhow::bail!("CHECK_INTERVAL_SECONDS (seconden) moet minimaal 1 zijn.");
++        }
++        return Ok(IntervalMode::Static(Duration::from_secs(seconds)));
++    }
++
+     if let Some(minutes) = parse_env::<u64>("CHECK_INTERVAL")? {
+         if minutes < 1 {
+             anyhow::bail!("CHECK_INTERVAL (minuten) moet minimaal 1 zijn.");
+@@ -139,13 +148,34 @@ fn determine_interval_config() -> Result<IntervalMode> {
+     }
+ 
+     let threshold_mb: u32 = parse_env_with_default("DYNAMIC_INTERVAL_MB_THRESHOLD", 4000)?;
+-    let interval_below_threshold_minutes: u64 = parse_env_with_default("DYNAMIC_INTERVAL_LOW", 1)?;
+-    let interval_above_threshold_minutes: u64 =
+-        parse_env_with_default("DYNAMIC_INTERVAL_HIGH", 10)?;
++
++    let interval_below_threshold_seconds = if let Some(seconds) =
++        parse_env::<u64>("DYNAMIC_INTERVAL_LOW_SECONDS")?
++    {
++        if seconds < 1 {
++            anyhow::bail!("DYNAMIC_INTERVAL_LOW_SECONDS (seconden) moet minimaal 1 zijn.");
++        }
++        seconds
++    } else {
++        let minutes: u64 = parse_env_with_default("DYNAMIC_INTERVAL_LOW", 1)?;
++        minutes * 60
++    };
++
++    let interval_above_threshold_seconds = if let Some(seconds) =
++        parse_env::<u64>("DYNAMIC_INTERVAL_HIGH_SECONDS")?
++    {
++        if seconds < 1 {
++            anyhow::bail!("DYNAMIC_INTERVAL_HIGH_SECONDS (seconden) moet minimaal 1 zijn.");
++        }
++        seconds
++    } else {
++        let minutes: u64 = parse_env_with_default("DYNAMIC_INTERVAL_HIGH", 10)?;
++        minutes * 60
++    };
+ 
+     Ok(IntervalMode::Dynamic {
+-        interval_below_threshold: Duration::from_secs(interval_below_threshold_minutes * 60),
+-        interval_above_threshold: Duration::from_secs(interval_above_threshold_minutes * 60),
++        interval_below_threshold: Duration::from_secs(interval_below_threshold_seconds),
++        interval_above_threshold: Duration::from_secs(interval_above_threshold_seconds),
+         threshold: threshold_mb,
+     })
+ }

@@ -11,6 +11,17 @@ rustc-B_PF gcc g++ cmake perl make
 B_GET git https://github.com/lodu/odido-bundle-replenisher odido-bundle-replenisher
 cd odido-bundle-replenisher
 git checkout v${B_VERSION}
+
+# LNW patches (must apply cleanly; --forward makes a new upstream release fail
+# the build here instead of silently shipping unpatched behaviour):
+# 0001: only request a bundle when Odido lists it in availableroamingbundles,
+#       use the buying code from that list, retry POST, single-line errors and
+#       keep logging the remaining MB while waiting for availability.
+# 0002: second-based interval overrides (port of the xXLaser fork change).
+patch -p1 --forward < $B_FILES/0001-availability-aware-topup.patch
+patch -p1 --forward < $B_FILES/0002-second-based-intervals.patch
+
+cargo test --locked
 cargo build --release --locked
 mkdir -p $B_INSTALLDIR/opt/odido-bundle-replenisher
 cp target/release/odido-bundle-replenisher $B_INSTALLDIR/opt/odido-bundle-replenisher/
