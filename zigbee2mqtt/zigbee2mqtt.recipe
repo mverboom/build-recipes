@@ -15,7 +15,10 @@ git checkout $B_VERSION
 #npm run build
 pnpm i --node-linker=hoisted
 pnpm run build
-rm -rf LICENSE README.md .git .github .gitignore test .vscode .npmrc .npmignore update.sh docker images npm-shrinkwrap.json .dockerignore .eslintignore .eslintrc.json data
+# drop devDependencies and lockfile (vite/vitest/esbuild etc.) from the shipped tree
+rm -rf node_modules
+pnpm install --frozen-lockfile --prod --node-linker=hoisted
+rm -rf LICENSE README.md .git .github .gitignore test .vscode .npmrc .npmignore update.sh docker images npm-shrinkwrap.json .dockerignore .eslintignore .eslintrc.json data pnpm-lock.yaml pnpm-workspace.yaml
 cat > process-title.js << 'PEOF'
 process.title = 'z2m-' + (process.env.Z2M_INSTANCE || 'default');
 PEOF
